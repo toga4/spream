@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/spanner"
+	"go.opentelemetry.io/otel/metric"
 )
 
 // Config holds the configuration for creating a Subscriber.
@@ -52,6 +53,11 @@ type Config struct {
 	// PartitionDiscoveryInterval sets the interval for discovering new partitions.
 	// Default: 1 second
 	PartitionDiscoveryInterval time.Duration
+
+	// MeterProvider enables OpenTelemetry metrics for Consumer calls.
+	// The caller owns the provider and is responsible for shutting it down.
+	// Default: nil (metrics disabled)
+	MeterProvider metric.MeterProvider
 }
 
 // Default values for configuration.
@@ -195,12 +201,21 @@ func NewSubscriber(cfg *Config) (*Subscriber, error) {
 		baseContext = context.Background()
 	}
 
+	consumer := cfg.Consumer
+	if cfg.MeterProvider != nil {
+		var err error
+		consumer, err = instrumentConsumer(cfg.MeterProvider, cfg.StreamName, consumer)
+		if err != nil {
+			return nil, fmt.Errorf("spream: initialize consumer metrics: %w", err)
+		}
+	}
+
 	ctx, cancel := context.WithCancelCause(baseContext)
 	return &Subscriber{
 		spannerClient:              cfg.SpannerClient,
 		streamName:                 cfg.StreamName,
 		partitionStorage:           cfg.PartitionStorage,
-		consumer:                   cfg.Consumer,
+		consumer:                   consumer,
 		startTimestamp:             startTimestamp,
 		endTimestamp:               endTimestamp,
 		heartbeatInterval:          heartbeatInterval,
