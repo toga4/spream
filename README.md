@@ -109,6 +109,27 @@ func (l *Logger) Consume(_ context.Context, change *spream.DataChangeRecord) err
 }
 ```
 
+## OpenTelemetry metrics
+
+Set `Config.MeterProvider` to your application's OpenTelemetry meter provider
+before calling `NewSubscriber`. For example, if the application has configured
+the global provider, use `cfg.MeterProvider = otel.GetMeterProvider()` from
+`go.opentelemetry.io/otel`. Leave the field nil to disable metrics (the default).
+The application manages exporters and shuts down the provider after subscribers drain.
+
+The instrumentation scope is `github.com/toga4/spream`. All metrics include
+`spream.stream.name` and aggregate across partitions of that stream.
+
+| Metric | Instrument | Measures |
+| --- | --- | --- |
+| `spream.consumer.inflight` | UpDownCounter | Data change records currently being processed |
+| `spream.consumer.records` | Counter | Completed calls to `Consumer.Consume` |
+| `spream.consumer.duration` | Histogram | Time spent in `Consumer.Consume`, in seconds |
+
+The counter and histogram include `spream.consumer.outcome` (`success` or `error`).
+Each redelivery counts as a separate call. These metrics exclude heartbeats,
+child partition records, and time spent waiting for a free processing slot.
+
 ## CLI
 
 A command-line tool for tailing change streams. Also serves as a reference implementation.
